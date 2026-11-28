@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { isLocked, kickoffLabel } from "@/lib/format";
 import { useTimeZone } from "@/lib/use-time-zone";
 import type { Game, Side } from "@/lib/types";
-import { markerStyle, type Marker } from "@/lib/markers";
+import { MARKER_COLORS, markerStyle, type Marker } from "@/lib/markers";
 import { jitter, rng, wobblyLine } from "@/lib/scribble";
 import { Card } from "@/components/ui/card";
 import { TeamLogo } from "./team-logo";
@@ -151,6 +151,20 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
                       // spot left-to-right, but it can never spill out of its side
                       <li key={`${m.name}-${top}`} className="absolute inset-x-0 flex items-center" style={{ top, height: rowH }}>
                         <span style={{ flexGrow: x }} />
+                        {m.font === "claude-serif" && lost ? (
+                          // his name is a masked wordmark, so a text line-through can't show.
+                          // draw the line over it instead, in his color.
+                          <span className="relative inline-flex items-center py-0.5 opacity-45" style={{ transform: `rotate(${tilt}deg)` }}>
+                            <span style={bigger(markerStyle(m))} className="leading-none">
+                              {m.name}
+                            </span>
+                            <span
+                              aria-hidden
+                              className="absolute -inset-x-0.5 top-[55%] h-[2px] -translate-y-1/2 rounded-full"
+                              style={{ backgroundColor: MARKER_COLORS[m.color] }}
+                            />
+                          </span>
+                        ) : (
                         <span
                           style={{
                             ...bigger(markerStyle(m)),
@@ -170,6 +184,7 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
                             </span>
                           )}
                         </span>
+                        )}
                         <span style={{ flexGrow: 1 - x }} />
                       </li>
                     ))}
