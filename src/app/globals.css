@@ -144,16 +144,15 @@
   }
 }
 
-/* the triple-points game: a slowly turning rainbow border, drawn just inside
-   the card's edge (cards clip their overflow) */
-@property --prism-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-@keyframes prism-turn {
-  to {
-    --prism-angle: 360deg;
+/* the triple-points game: a holographic foil border, drawn just inside the
+   card's edge (cards clip their overflow). the colors slowly drift so it shimmers */
+@keyframes foil-drift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
   }
 }
 .prismatic {
@@ -166,21 +165,25 @@
   z-index: 1;
   border-radius: inherit;
   padding: 2px;
-  background: conic-gradient(from var(--prism-angle), #f87171, #fe9a00, #facc15, #4ade80, #53eafd, #60a5fa, #c084fc, #f472b6, #f87171);
+  background: linear-gradient(115deg, #c7d2fe 0%, #f5d0fe 18%, #e2e8f0 30%, #a5f3fc 45%, #d9f99d 58%, #fef3c7 68%, #fbcfe8 80%, #e2e8f0 90%, #c7d2fe 100%);
+  background-size: 250% 250%;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   pointer-events: none;
-  animation: prism-turn 6s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .prismatic::after {
-    animation: none;
-  }
+  animation: foil-drift 8s ease-in-out infinite;
 }
 .prism-text {
-  background: linear-gradient(90deg, #f87171, #facc15, #4ade80, #60a5fa, #c084fc);
+  background: linear-gradient(115deg, #c7d2fe, #f5d0fe, #a5f3fc, #d9f99d, #fbcfe8);
+  background-size: 250% 250%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: foil-drift 8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .prismatic::after,
+  .prism-text {
+    animation: none;
+  }
 }
