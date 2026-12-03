@@ -230,8 +230,8 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
               <StarIcon className="size-2.5 fill-[#f5d0fe] text-[#f5d0fe]" /> <span className="prism-text">3x</span>
             </span>
           ) : g.featured ? (
-            <span className="flex items-center gap-0.5 font-medium text-live">
-              <StarIcon className="size-3 fill-current" /> 2x
+            <span className="flex items-center gap-0.5 rounded-full border border-live/35 bg-live/12 px-1.5 leading-4 font-semibold text-live">
+              <StarIcon className="size-2.5 fill-current" /> 2x
             </span>
           ) : (
             g.big_game && (
