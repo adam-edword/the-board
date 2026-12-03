@@ -67,6 +67,8 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
       className={cn(
         "gap-0 py-0",
         g.featured && (g.big_game ? "prismatic" : "ring-2 ring-live/60"),
+        // the other playoff/championship games get a quieter gold edge
+        g.big_game && !g.featured && "ring-live/30",
         needsPick && !g.featured && "outline-1 outline-dashed outline-live/50",
       )}
     >
@@ -232,7 +234,9 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
               <StarIcon className="size-3 fill-current" /> 2x
             </span>
           ) : (
-            g.big_game && <span className="font-medium text-live">2x</span>
+            g.big_game && (
+              <span className="rounded-full border border-live/35 bg-live/12 px-1.5 leading-4 font-semibold text-live">2x</span>
+            )
           )}
           {/* kicked off, no more picks */}
           {locked && !final && <LockIcon className="size-3" />}
