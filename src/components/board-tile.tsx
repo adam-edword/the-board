@@ -70,13 +70,6 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
         needsPick && !g.featured && "outline-1 outline-dashed outline-live/50",
       )}
     >
-      {g.big_game && (
-        // playoff and championship games say what they are
-        <div className="flex items-center gap-1.5 border-b px-3 py-1.5 text-[11px] font-medium text-live">
-          <TrophyIcon className="size-3 shrink-0" />
-          <span className="truncate">{(g.note ?? "playoff game").toLowerCase()}</span>
-        </div>
-      )}
       <div className="relative grid grid-cols-2">
 
         <svg
@@ -220,6 +213,14 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
           )}
           {g.status === "pre" ? kickoffLabel(g.kickoff, tz) : (g.status_detail ?? "").toLowerCase()}
           {g.network && (g.status === "pre" || live) && <span className="truncate"> on {g.network}</span>}
+          {g.big_game && (
+            // playoff and championship games say what they are
+            <span className="flex min-w-0 items-center gap-1 font-medium text-live">
+              <span aria-hidden>·</span>
+              <TrophyIcon className="size-3 shrink-0" />
+              <span className="truncate">{(g.note ?? "playoff game").toLowerCase()}</span>
+            </span>
+          )}
         </span>
         <span className="flex shrink-0 items-center gap-1">
           {g.featured && g.big_game ? (
