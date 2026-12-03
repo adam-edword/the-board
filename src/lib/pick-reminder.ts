@@ -53,7 +53,7 @@ export async function runPickReminder() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       username: "the board",
-      content: `first game of the week kicks off ${now < firstKick ? `at ${timeLabel(firstKick)} central` : "soon"}. you still have picks to make: ${tags.join(" ")}${site ? `\n${site}` : ""}`,
+      content: `first game of the week kicks off ${now < firstKick ? `at ${discordTime(firstKick)}` : "soon"}. you still have picks to make: ${tags.join(" ")}${site ? `\n${site}` : ""}`,
       allowed_mentions: { users: missing.flatMap((p) => (p.discord_id ? [p.discord_id] : [])) },
     }),
   });
@@ -77,6 +77,8 @@ function centralAt(day: string, hour: number) {
   return guess + (hour - shown) * 3600_000;
 }
 
-function timeLabel(at: number) {
-  return new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).format(new Date(at)).toLowerCase();
+// discord shows these in each reader's own time zone: "7:15 PM (in 6 hours)"
+function discordTime(at: number) {
+  const t = Math.floor(at / 1000);
+  return `<t:${t}:t> (<t:${t}:R>)`;
 }
