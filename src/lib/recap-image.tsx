@@ -84,7 +84,7 @@ export async function renderRecapPng(label: string, recap: Recap) {
       icon: icons.star,
       parts: [
         ...(featured.team === null ? ["featured game ended in a tie. "] : ["featured: ", bold(featured.team), " won. "]),
-        ...(featured.had.length ? [...names(featured.had), " cashed the double"] : ["nobody had it"]),
+        ...(featured.had.length ? [...names(featured.had), ` cashed the ${featured.triple ? "triple" : "double"}`] : ["nobody had it"]),
       ],
     });
   if (upset)

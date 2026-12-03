@@ -90,6 +90,8 @@ const PREVIEW_GAME: Game = {
   network: null,
   winner: null,
   featured: false,
+  big_game: false,
+  note: null,
 };
 
 // preview + color + font pickers, shared by the profile page and onboarding.

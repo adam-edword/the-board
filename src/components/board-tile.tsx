@@ -1,7 +1,7 @@
 "use client";
 
 import { useOptimistic, useTransition } from "react";
-import { LockIcon, StarIcon } from "lucide-react";
+import { LockIcon, StarIcon, TrophyIcon } from "lucide-react";
 import { toast } from "sonner";
 import { setPick } from "@/app/actions";
 import { cn } from "@/lib/utils";
@@ -66,10 +66,17 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
       size="sm"
       className={cn(
         "gap-0 py-0",
-        g.featured && "ring-2 ring-live/60",
+        g.featured && (g.big_game ? "prismatic" : "ring-2 ring-live/60"),
         needsPick && !g.featured && "outline-1 outline-dashed outline-live/50",
       )}
     >
+      {g.big_game && (
+        // playoff and championship games say what they are
+        <div className="flex items-center gap-1.5 border-b px-3 py-1.5 text-[11px] font-medium text-live">
+          <TrophyIcon className="size-3 shrink-0" />
+          <span className="truncate">{(g.note ?? "playoff game").toLowerCase()}</span>
+        </div>
+      )}
       <div className="relative grid grid-cols-2">
 
         <svg
@@ -215,10 +222,16 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
           {g.network && (g.status === "pre" || live) && <span className="truncate"> on {g.network}</span>}
         </span>
         <span className="flex shrink-0 items-center gap-1">
-          {g.featured && (
+          {g.featured && g.big_game ? (
+            <span className="flex items-center gap-0.5 font-semibold">
+              <StarIcon className="size-3 fill-[#c084fc] text-[#c084fc]" /> <span className="prism-text">3x</span>
+            </span>
+          ) : g.featured ? (
             <span className="flex items-center gap-0.5 font-medium text-live">
               <StarIcon className="size-3 fill-current" /> 2x
             </span>
+          ) : (
+            g.big_game && <span className="font-medium text-live">2x</span>
           )}
           {/* kicked off, no more picks */}
           {locked && !final && <LockIcon className="size-3" />}

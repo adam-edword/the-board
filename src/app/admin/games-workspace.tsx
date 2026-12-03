@@ -51,6 +51,8 @@ function draftGame(weekId: number, league: League, e: EspnGame): Game {
     network: e.network,
     winner: e.winner,
     featured: false,
+    big_game: false,
+    note: null,
   };
 }
 

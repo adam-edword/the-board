@@ -20,6 +20,10 @@ export type Profile = {
 export type Week = { id: number; season: number; label: string; created_at: string; auto_slate: boolean };
 
 export type Game = {
+  // playoff or championship game, worth double like the featured one
+  big_game: boolean;
+  // espn's label for the game, like "SEC Championship"
+  note: string | null;
   id: number;
   week_id: number;
   league: "nfl" | "ncaaf";

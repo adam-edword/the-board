@@ -143,3 +143,44 @@
     @apply font-sans;
   }
 }
+
+/* the triple-points game: a slowly turning rainbow border, drawn just inside
+   the card's edge (cards clip their overflow) */
+@property --prism-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes prism-turn {
+  to {
+    --prism-angle: 360deg;
+  }
+}
+.prismatic {
+  position: relative;
+}
+.prismatic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(from var(--prism-angle), #f87171, #fe9a00, #facc15, #4ade80, #53eafd, #60a5fa, #c084fc, #f472b6, #f87171);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  animation: prism-turn 6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .prismatic::after {
+    animation: none;
+  }
+}
+.prism-text {
+  background: linear-gradient(90deg, #f87171, #facc15, #4ade80, #60a5fa, #c084fc);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}

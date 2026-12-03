@@ -8,7 +8,7 @@ export type Recap = {
   top: number;
   losers: Profile[];
   bottom: number;
-  featured: { team: string | null; had: Profile[] } | null; // team null = tie
+  featured: { team: string | null; had: Profile[]; triple: boolean } | null; // team null = tie
   upset: { winner: string; loser: string; had: Profile[] } | null;
   coin: { pts: number; beat: Profile[]; everyoneBeatIt: boolean } | null;
 };
@@ -52,6 +52,7 @@ export function computeRecap(games: Game[], picks: Pick[], adjustments: Adjustme
   const featured = featuredGame
     ? {
         team: featuredGame.winner === "tie" ? null : team(featuredGame, featuredGame.winner as "home" | "away"),
+        triple: pointsFor(featuredGame) === 3,
         had: picks
           .filter((p) => p.game_id === featuredGame.id && pickIsRight(featuredGame, p.side) && humanIds.has(p.user_id))
           .map((p) => members.find((m) => m.id === p.user_id)!),

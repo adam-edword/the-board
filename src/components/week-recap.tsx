@@ -54,7 +54,7 @@ export function WeekRecap({ label, games, picks, adjustments, members }: {
               )}
               {featured.had.length ? (
                 <>
-                  <Names list={featured.had} /> cashed the double
+                  <Names list={featured.had} /> cashed the {featured.triple ? "triple" : "double"}
                 </>
               ) : (
                 "nobody had it"

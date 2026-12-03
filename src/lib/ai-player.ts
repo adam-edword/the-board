@@ -34,6 +34,8 @@ type OpenGame = {
   away_rank: number | null;
   network: string | null;
   featured: boolean;
+  big_game: boolean;
+  note: string | null;
 };
 
 type AiPick = { game_id: number; side: "home" | "away" };
@@ -55,7 +57,7 @@ export async function runAiPlayer() {
   const now = Date.now();
   const { data: games } = await db
     .from("games")
-    .select("id, week_id, league, kickoff, home_name, home_abbr, home_rank, away_name, away_abbr, away_rank, network, featured")
+    .select("id, week_id, league, kickoff, home_name, home_abbr, home_rank, away_name, away_abbr, away_rank, network, featured, big_game, note")
     .eq("status", "pre")
     .gt("kickoff", new Date(now + MIN_LEAD_MS).toISOString())
     .order("kickoff");
@@ -245,7 +247,7 @@ function gameList(games: OpenGame[]) {
     .map((g) => {
       const team = (n: string, r: number | null) => (r ? `#${r} ${n}` : n);
       const when = `${fmt.format(new Date(g.kickoff))} central${g.network ? ` on ${g.network}` : ""}`;
-      return `- game ${g.id} (${g.league === "nfl" ? "NFL" : "college"}${g.featured ? ", featured, worth double" : ""}): ${team(g.away_name, g.away_rank)} (away) at ${team(g.home_name, g.home_rank)} (home), ${when}`;
+      return `- game ${g.id} (${g.league === "nfl" ? "NFL" : "college"}${g.featured && g.big_game ? `, ${g.note ?? "playoff game"}, featured, worth triple` : g.featured ? ", featured, worth double" : g.big_game ? `, ${g.note ?? "playoff game"}, worth double` : ""}): ${team(g.away_name, g.away_rank)} (away) at ${team(g.home_name, g.home_rank)} (home), ${when}`;
     })
     .join("\n");
 }

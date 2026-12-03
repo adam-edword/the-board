@@ -190,8 +190,22 @@ async function espnWeekOn(league: League, at: Date): Promise<{ week: number; sea
 }
 
 /** a games table row for an espn game on a board week */
+// playoff and championship games are worth double: college conference
+// championships, the college football playoff (not other bowls), and the nfl
+// playoffs through the super bowl. espn's note on the game says which it is.
+export function isBigGame(g: Pick<EspnGame, "note">) {
+  return /championship|playoff|super bowl/i.test(g.note ?? "");
+}
+
+// espn's label, minus the sponsor tail ("... presented by at&t")
+function cleanNote(note: string | null) {
+  return note?.replace(/\s+presented by .*$/i, "").trim() || null;
+}
+
 export function toGameRow(weekId: number, g: EspnGame) {
   return {
+    big_game: isBigGame(g),
+    note: cleanNote(g.note),
     week_id: weekId,
     league: g.league,
     espn_id: g.espnId,
