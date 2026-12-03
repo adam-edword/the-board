@@ -187,3 +187,11 @@
     animation: none;
   }
 }
+
+/* the 3x badge: a pill with a foil edge, to match the 2x pill */
+.foil-pill {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(color-mix(in oklab, var(--card) 88%, white), color-mix(in oklab, var(--card) 88%, white)) padding-box,
+    linear-gradient(115deg, #c7d2fe, #f5d0fe, #a5f3fc, #d9f99d, #fbcfe8) border-box;
+}
