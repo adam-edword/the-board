@@ -78,5 +78,15 @@ export async function syncScores({ force = false } = {}) {
   // anyone who missed a pick on a game that's now started gets coin's side
   const { data: filled } = await db.rpc("fill_missed_picks");
 
-  return { updated: results.filter((r) => r.status === "fulfilled").length, of: stale.length, filled };
+  // say why espn lookups failed, so a network problem is easy to spot in the logs
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  const why = failed ? errorText(failed.reason) : undefined;
+  return { updated: results.filter((r) => r.status === "fulfilled").length, of: stale.length, filled, ...(why ? { error: why } : {}) };
+}
+
+function errorText(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = (e as { cause?: unknown }).cause;
+  const c = cause instanceof Error ? `${(cause as { code?: string }).code ?? ""} ${cause.message}`.trim() : "";
+  return [e.message, c].filter(Boolean).join(": ").slice(0, 300);
 }

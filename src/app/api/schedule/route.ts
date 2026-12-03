@@ -14,7 +14,8 @@ export async function GET(request: NextRequest) {
   const seasonType = q.get("st") ? Number(q.get("st")) : undefined;
   try {
     return NextResponse.json(await fetchSchedule(league, { week, seasonType }));
-  } catch {
+  } catch (e) {
+    console.error("espn schedule failed", e);
     return NextResponse.json({ error: "couldn't reach espn" }, { status: 502 });
   }
 }
