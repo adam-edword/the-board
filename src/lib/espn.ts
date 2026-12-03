@@ -7,7 +7,26 @@ const SPORT_PATH: Record<League, string> = {
   ncaaf: "football/college-football",
 };
 
-const BASE = "https://site.api.espn.com/apis/site/v2/sports";
+// espn serves the same api from two hosts. if one turns us away (it started
+// answering the server with 403s on dec 2, 2026), try the other.
+const HOSTS = ["https://site.api.espn.com", "https://site.web.api.espn.com"];
+const HEADERS = { "user-agent": "Mozilla/5.0 (compatible; theboard/1.0)", accept: "application/json" };
+
+async function espnFetch(path: string, init: RequestInit & { next?: { revalidate: number } }) {
+  let last: Response | null = null;
+  let error: unknown = null;
+  for (const host of HOSTS) {
+    try {
+      const res = await fetch(`${host}/apis/site/v2/sports/${path}`, { ...init, headers: HEADERS });
+      if (res.ok || res.status === 404) return res;
+      last = res;
+    } catch (e) {
+      error = e;
+    }
+  }
+  if (last) return last;
+  throw error;
+}
 
 export type EspnGame = {
   espnId: string;
@@ -126,7 +145,7 @@ export async function fetchSchedule(
   if (league === "ncaaf") params.set("groups", "80");
 
   // schedules barely change, so cache for a couple minutes to keep browsing snappy
-  const res = await fetch(`${BASE}/${SPORT_PATH[league]}/scoreboard?${params}`, { next: { revalidate: 120 } });
+  const res = await espnFetch(`${SPORT_PATH[league]}/scoreboard?${params}`, { next: { revalidate: 120 } });
   if (!res.ok) throw new Error(`espn scoreboard ${res.status}`);
   const data = await res.json();
 
@@ -162,7 +181,7 @@ async function espnWeekOn(league: League, at: Date): Promise<{ week: number; sea
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(at).replaceAll("-", "");
   const params = new URLSearchParams({ dates: day, limit: "1" });
   if (league === "ncaaf") params.set("groups", "80");
-  const res = await fetch(`${BASE}/${SPORT_PATH[league]}/scoreboard?${params}`, { cache: "no-store" });
+  const res = await espnFetch(`${SPORT_PATH[league]}/scoreboard?${params}`, { cache: "no-store" });
   if (!res.ok) return null;
   const data = await res.json();
   const week = data.week?.number;
@@ -196,7 +215,7 @@ export function toGameRow(weekId: number, g: EspnGame) {
 
 /** latest score/status for a single game */
 export async function fetchGame(league: League, espnId: string): Promise<EspnGame> {
-  const res = await fetch(`${BASE}/${SPORT_PATH[league]}/summary?event=${espnId}`, { cache: "no-store" });
+  const res = await espnFetch(`${SPORT_PATH[league]}/summary?event=${espnId}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`espn summary ${res.status}`);
   const data = await res.json();
   return parseCompetition(league, espnId, data.header.competitions[0]);
