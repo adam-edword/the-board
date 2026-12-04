@@ -79,7 +79,7 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
         needsPick && !g.featured && "outline-1 outline-dashed outline-live/50",
       )}
     >
-      <div className="relative grid grid-cols-2">
+      <div className="relative grid flex-1 grid-cols-2">
 
         <svg
           aria-hidden
