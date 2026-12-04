@@ -14,6 +14,13 @@ import { Card } from "@/components/ui/card";
 import { TeamLogo } from "./team-logo";
 import { CoinIcon } from "./coin-icon";
 
+// a little league logo at the start of each tile's bottom row (public/leagues).
+// add a league here when the board picks one up.
+const LEAGUE_LOGOS: Record<Game["league"], { src: string; label: string }> = {
+  nfl: { src: "/leagues/nfl.png", label: "nfl" },
+  ncaaf: { src: "/leagues/ncaaf.png", label: "college football" },
+};
+
 type Props = {
   game: Game;
   // everyone else's names per side
@@ -206,6 +213,8 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
       </div>
       {!preview && <div className="flex items-center justify-between gap-1 border-t px-2 py-1.5 text-[11px] text-muted-foreground">
         <span className={cn("flex min-w-0 items-center gap-1 truncate", live && "font-medium text-on-air")}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={LEAGUE_LOGOS[g.league].src} alt={LEAGUE_LOGOS[g.league].label} title={LEAGUE_LOGOS[g.league].label} className="size-3.5 shrink-0 object-contain" />
           {live && (
             // like a tv live bug
             <span className="flex shrink-0 items-center gap-1 rounded-sm bg-on-air px-1.5 py-0.5 text-[10px] leading-none font-bold tracking-wider text-white">
@@ -240,7 +249,7 @@ export function BoardTile({ game: g, others, mySide, me, pickedCount, total, ros
           )}
           {/* kicked off, no more picks */}
           {locked && !final && <LockIcon className="size-3" />}
-          {locked ? (g.league === "nfl" ? "nfl" : "cfb") : `${count}/${total} in`}
+          {!locked && `${count}/${total} in`}
         </span>
       </div>}
     </Card>
