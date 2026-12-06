@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
-import { fetchGame, type League } from "@/lib/espn";
+import { fetchGame, type EspnGame, type League } from "@/lib/espn";
 
 const MIN_INTERVAL_MS = 60_000;
 const FULL_INTERVAL_MS = 6 * 3600_000;
@@ -41,7 +41,7 @@ export async function syncScores({ force = false } = {}) {
   const horizon = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
   const { data: games, error } = await db
     .from("games")
-    .select("id, league, espn_id, kickoff, status")
+    .select("id, league, espn_id, kickoff, status, home_abbr, away_abbr")
     .or("status.in.(pre,in),and(status.eq.post,winner.is.null)")
     .lte("kickoff", horizon);
   if (error) throw error;
@@ -55,7 +55,10 @@ export async function syncScores({ force = false } = {}) {
 
   const results = await Promise.allSettled(
     stale.map(async (g) => {
-      const fresh = await fetchGame(g.league as League, g.espn_id);
+      let fresh = await fetchGame(g.league as League, g.espn_id);
+      // espn sometimes flips which team is "home" at neutral sites after the
+      // game was added (it did for the 2026 big ten championship). go by team.
+      if (fresh.homeAbbr === g.away_abbr && fresh.awayAbbr === g.home_abbr) fresh = flipSides(fresh);
       const { error } = await db
         .from("games")
         .update({
@@ -89,4 +92,13 @@ function errorText(e: unknown): string {
   const cause = (e as { cause?: unknown }).cause;
   const c = cause instanceof Error ? `${(cause as { code?: string }).code ?? ""} ${cause.message}`.trim() : "";
   return [e.message, c].filter(Boolean).join(": ").slice(0, 300);
+}
+
+function flipSides(g: EspnGame): EspnGame {
+  return {
+    ...g,
+    homeName: g.awayName, homeAbbr: g.awayAbbr, homeLogo: g.awayLogo, homeRank: g.awayRank, homeScore: g.awayScore, homeRecord: g.awayRecord, homeConf: g.awayConf,
+    awayName: g.homeName, awayAbbr: g.homeAbbr, awayLogo: g.homeLogo, awayRank: g.homeRank, awayScore: g.homeScore, awayRecord: g.homeRecord, awayConf: g.homeConf,
+    winner: g.winner === "home" ? "away" : g.winner === "away" ? "home" : g.winner,
+  };
 }
