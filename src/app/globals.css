@@ -195,3 +195,70 @@
     linear-gradient(color-mix(in oklab, var(--card) 88%, white), color-mix(in oklab, var(--card) 88%, white)) padding-box,
     linear-gradient(115deg, #c7d2fe, #f5d0fe, #a5f3fc, #d9f99d, #fbcfe8) border-box;
 }
+
+/* trophies float gently (components/trophy-viewer.tsx) */
+@keyframes trophy-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+/* champion screen (app/season/[year]) */
+/* names write themselves in left to right, like marker on a whiteboard */
+.write-in {
+  clip-path: inset(-20% 100% -20% 0);
+  animation: write-in 1.4s cubic-bezier(0.6, 0, 0.4, 1) 1.4s forwards;
+}
+@keyframes write-in {
+  to {
+    clip-path: inset(-20% -5% -20% 0);
+  }
+}
+/* podium steps rise one at a time */
+.podium-rise {
+  transform-origin: bottom;
+  transform: scaleY(0);
+  animation: podium-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+@keyframes podium-rise {
+  to {
+    transform: scaleY(1);
+  }
+}
+/* confetti falls once and fades */
+.confetti-fall {
+  top: -12px;
+  opacity: 0;
+  animation-name: confetti-fall;
+  animation-timing-function: cubic-bezier(0.3, 0.4, 0.6, 1);
+  animation-fill-mode: forwards;
+}
+@keyframes confetti-fall {
+  0% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    translate: 18px 26rem;
+    rotate: 260deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .write-in,
+  .podium-rise {
+    animation: none;
+    clip-path: none;
+    transform: none;
+  }
+  .confetti-fall {
+    display: none;
+  }
+}
