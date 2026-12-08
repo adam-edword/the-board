@@ -82,7 +82,10 @@ export function TrophyViewer({ kind, className, interactive = true }: { kind: Ki
           {...(still ? {} : { "auto-rotate": "", "auto-rotate-delay": "0", "rotation-per-second": "14deg" })}
           camera-orbit="25deg 82deg auto"
           style={{ width: "100%", height: "100%", background: "transparent", opacity: loaded ? 1 : 0, transition: "opacity 600ms ease" }}
-        />
+        >
+          {/* no default loading bar; the trophy just fades in */}
+          <div slot="progress-bar" />
+        </model-viewer>
       )}
     </div>
   );
