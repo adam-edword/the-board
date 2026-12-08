@@ -4,6 +4,7 @@ import { computeRecap } from "@/lib/recap";
 import { renderRecapPng } from "@/lib/recap-image";
 import type { Adjustment, Game, Pick, Profile } from "@/lib/types";
 import { PROFILE_COLUMNS } from "@/lib/data";
+import { discordUrl } from "@/lib/settings";
 
 // posts a week's recap card to discord once every game is final. each week
 // posts once (weeks.recap_posted_at), and only within a few days of its last
@@ -11,7 +12,9 @@ import { PROFILE_COLUMNS } from "@/lib/data";
 const FRESH_MS = 4 * 86_400_000;
 
 export async function runRecapPoster() {
-  if (!process.env.DISCORD_WEBHOOK_URL || !process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  if (!process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  const url = await discordUrl("recap");
+  if (!url) return { skipped: "discord off" };
   const db = createAdminClient();
   const { data: weeks } = await db.from("weeks").select("id, label, games(kickoff, status)").is("recap_posted_at", null);
   const now = Date.now();
@@ -34,7 +37,7 @@ export async function runRecapPoster() {
     if (!claimed?.length) continue;
     try {
       const png = await recapPng(w.id, w.label);
-      if (png) await post(w.label, png);
+      if (png) await post(url, w.label, png);
       posted++;
     } catch (e) {
       // let it try again on a later run
@@ -62,7 +65,7 @@ export async function recapPng(weekId: number, label: string) {
   return recap ? renderRecapPng(label, recap) : null;
 }
 
-async function post(label: string, png: Buffer) {
+async function post(url: string, label: string, png: Buffer) {
   const form = new FormData();
   form.append(
     "payload_json",
@@ -74,6 +77,6 @@ async function post(label: string, png: Buffer) {
     }),
   );
   form.append("files[0]", new Blob([new Uint8Array(png)], { type: "image/png" }), "recap.png");
-  const res = await fetch(process.env.DISCORD_WEBHOOK_URL!, { method: "POST", body: form });
+  const res = await fetch(url, { method: "POST", body: form });
   if (!res.ok) throw new Error(`discord ${res.status}`);
 }

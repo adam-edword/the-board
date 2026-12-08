@@ -244,7 +244,9 @@ function pickable(color: unknown, font: unknown) {
 // the 2x. removing stays open, but only for broken games (see games-workspace)
 async function requireHandPicked(supabase: Awaited<ReturnType<typeof createClient>>, weekId: number) {
   const { data } = await supabase.from("weeks").select("auto_slate").eq("id", weekId).single();
-  if (data?.auto_slate) throw new Error("this week's games were picked by the commissioner and are locked");
+  // with the commissioner turned off, its old weeks aren't locked anymore
+  const { data: settings } = await supabase.from("board_settings").select("commissioner_enabled").eq("id", 1).maybeSingle();
+  if (data?.auto_slate && settings?.commissioner_enabled !== false) throw new Error("this week's games were picked by the commissioner and are locked");
 }
 
 // ---------------------------------------------------------------- slate swaps
@@ -441,5 +443,37 @@ export async function adminSetName(userId: string, name: string) {
   const { error } = await supabase.rpc("admin_set_name", { uid: userId, new_name: clean });
   if (error) return { error: "couldn't save that name" };
   revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- settings
+
+const SETTING_KEYS = [
+  "commissioner_enabled", "games_per_week", "leagues", "fill_short", "min_games", "featured_league",
+  "pick_weekday", "pick_hour", "ai_player_enabled", "discord_enabled", "post_slate", "post_ai_picks",
+  "post_reminders", "post_recap", "post_alerts",
+] as const;
+
+export async function saveSettings(patch: Record<string, unknown>) {
+  await requireAdmin();
+  const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => (SETTING_KEYS as readonly string[]).includes(k)));
+  if (!Object.keys(clean).length) return { error: "nothing to save" };
+  const supabase = await createClient();
+  const { error } = await supabase.from("board_settings").update({ ...clean, updated_at: new Date().toISOString() }).eq("id", 1);
+  if (error) return { error: "couldn't save that" };
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
+export async function setSecret(name: "anthropic_key" | "discord_webhook", value: string) {
+  await requireAdmin();
+  const v = value.trim();
+  if (name === "discord_webhook" && v && !/^https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks\//.test(v))
+    return { error: "that doesn't look like a discord webhook link" };
+  if (name === "anthropic_key" && v && !v.startsWith("sk-ant-")) return { error: "that doesn't look like an anthropic api key" };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_set_secret", { name, value: v });
+  if (error) return { error: "couldn't save that" };
+  revalidatePath("/admin");
   return { ok: true };
 }

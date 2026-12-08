@@ -1,10 +1,14 @@
 import "server-only";
+import { discordUrl, type DiscordKind } from "@/lib/settings";
 
-// posts one embed to the group's discord channel (DISCORD_WEBHOOK_URL).
-// does nothing when it isn't set. throws on a failed post, so callers decide
-// whether that matters.
-export async function postToDiscord(msg: { username: string; title: string; description: string; color?: number }) {
-  const url = process.env.DISCORD_WEBHOOK_URL;
+// posts one embed to the group's discord channel (the webhook in admin >
+// settings). does nothing when there isn't one or that kind of post is off.
+// throws on a failed post, so callers decide whether that matters.
+export async function postToDiscord(
+  msg: { username: string; title: string; description: string; color?: number },
+  kind: DiscordKind = "slate",
+) {
+  const url = await discordUrl(kind);
   if (!url) return;
   const site = process.env.SITE_URL?.replace(/\/$/, "");
   const res = await fetch(url, {

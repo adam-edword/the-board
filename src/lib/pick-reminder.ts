@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
 import { firstName } from "@/lib/format";
+import { discordUrl } from "@/lib/settings";
 
 // once a week, at 1pm central on the day of the week's first game, the bot
 // tags whoever still has picks to make for the week in discord. if that first
@@ -11,8 +12,9 @@ const REMIND_HOUR = 13;
 const TZ = "America/Chicago";
 
 export async function runPickReminder() {
-  const url = process.env.DISCORD_WEBHOOK_URL;
-  if (!url || !process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  if (!process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  const url = await discordUrl("reminders");
+  if (!url) return { skipped: "not configured" };
   const db = createAdminClient();
   const now = Date.now();
 

@@ -1,11 +1,13 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
+import { discordUrl } from "@/lib/settings";
 
 // posts any queued one-off bot messages (bot_messages) to discord. "{everyone}"
 // in the text becomes a tag for every player with a discord id saved.
 export async function runOutbox() {
-  const url = process.env.DISCORD_WEBHOOK_URL;
-  if (!url || !process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  if (!process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  const url = await discordUrl("outbox");
+  if (!url) return { skipped: "not configured" };
   const db = createAdminClient();
   const { data: queued } = await db.from("bot_messages").select("id, content").is("sent_at", null).order("id").limit(5);
   if (!queued?.length) return { sent: 0 };

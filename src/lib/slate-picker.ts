@@ -1,7 +1,8 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { createAdminClient } from "@/lib/supabase/server";
-import { espnWeekNear, fetchSchedule, toGameRow, type EspnGame } from "@/lib/espn";
+import { espnWeekNear, fetchSchedule, toGameRow, type EspnGame, type League } from "@/lib/espn";
+import { discordUrl, getSecrets, getSettings, type BoardSettings } from "@/lib/settings";
 import { READ_ALOUD } from "@/lib/ai-player";
 
 // the commissioner: every tuesday morning an agent picks the weekend's games
@@ -11,21 +12,28 @@ import { READ_ALOUD } from "@/lib/ai-player";
 
 const MODEL = "claude-opus-5-5";
 const TZ = "America/Chicago";
-// the board's usual shape: 6 college, 3 nfl, and the 2x game is a college one.
-// the game count comes first: if one league is short (army-navy week, january),
-// the other fills the empty spots. a board needs at least MIN_GAMES to go up.
-const BOARD_GAMES = 9;
-const CFB_GAMES = 6;
-const MIN_GAMES = 3;
-
+// how many games from each league, from admin > settings. each league gets its
+// target (or what espn has, if fewer). with fill_short on, the game count comes
+// first and a short league's spots go to the others (army-navy week, january);
+// off, the targets are maximums and the board comes out smaller.
 type Shape = { cfb: number; nfl: number };
 
-function boardShape(cfbCount: number, nflCount: number): Shape {
-  let cfb = Math.min(CFB_GAMES, cfbCount);
-  const nfl = Math.min(BOARD_GAMES - cfb, nflCount);
-  // nfl came up short too: give college the rest
-  cfb = Math.min(cfbCount, BOARD_GAMES - nfl);
-  return { cfb, nfl };
+export function boardShape(avail: Shape, s: Pick<BoardSettings, "games_per_week" | "leagues" | "fill_short">): Shape {
+  const keys = [["cfb", "ncaaf"], ["nfl", "nfl"]] as const;
+  const shape: Shape = { cfb: 0, nfl: 0 };
+  for (const [k, l] of keys) shape[k] = s.leagues[l].on ? Math.min(s.leagues[l].target, avail[k]) : 0;
+  // biggest leagues first, for trimming and filling
+  const order = [...keys].sort((a, b) => s.leagues[b[1]].target - s.leagues[a[1]].target);
+  const total = () => shape.cfb + shape.nfl;
+  // targets add up to more than the game count: trim the smaller leagues first
+  for (const [k] of [...order].reverse()) while (total() > s.games_per_week && shape[k] > 0) shape[k]--;
+  if (s.fill_short) {
+    for (const [k, l] of order) {
+      if (!s.leagues[l].on) continue;
+      shape[k] += Math.min(s.games_per_week - total(), avail[k] - shape[k]);
+    }
+  }
+  return shape;
 }
 const RETRY_MS = 20 * 60_000;
 
@@ -37,7 +45,10 @@ type Candidate = EspnGame & { id: string };
  * otherwise, and only tries once every 20 minutes.
  */
 export async function runSlatePicker() {
-  if (!process.env.ANTHROPIC_API_KEY || !process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  if (!process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  const [settings, { anthropicKey }] = await Promise.all([getSettings(), getSecrets()]);
+  if (!settings.commissioner_enabled) return { skipped: "turned off" };
+  if (!anthropicKey) return { skipped: "no api key" };
 
   const now = new Date();
   const { weekday, hour } = centralParts(now);
@@ -45,8 +56,9 @@ export async function runSlatePicker() {
   // sync_state.slate_now has it make the board early (any day)
   const { data: state } = await db.from("sync_state").select("slate_now").eq("id", 1).single();
   const early = !!state?.slate_now;
-  // tuesday 9am through saturday
-  if (!early && (weekday < 2 || weekday > 6 || (weekday === 2 && hour < 9))) return { skipped: "not tuesday yet" };
+  // from the pick day and hour (tuesday 9am by default) through saturday
+  const { pick_weekday: pickDay, pick_hour: pickHour } = settings;
+  if (!early && (weekday < pickDay || (weekday === pickDay && hour < pickHour))) return { skipped: "not pick day yet" };
 
   // the week's games: wednesday through monday around this week's saturday
   const saturday = addDays(centralMidnight(now), 6 - weekday);
@@ -79,8 +91,8 @@ export async function runSlatePicker() {
     return g.status === "pre" && t >= Math.max(from.getTime(), soonest) && t < to.getTime();
   };
   const [cfbWeek, nflWeek] = await Promise.all([
-    espnWeekNear("ncaaf", saturday.toISOString()),
-    espnWeekNear("nfl", addDays(saturday, 1).toISOString()),
+    settings.leagues.ncaaf.on ? espnWeekNear("ncaaf", saturday.toISOString()) : null,
+    settings.leagues.nfl.on ? espnWeekNear("nfl", addDays(saturday, 1).toISOString()) : null,
   ]);
   const [cfb, nfl] = await Promise.all([
     cfbWeek ? fetchSchedule("ncaaf", { week: cfbWeek.week, seasonType: cfbWeek.seasonType }) : null,
@@ -91,8 +103,8 @@ export async function runSlatePicker() {
     .map((g) => ({ ...g, id: g.espnId }));
   const cfbCount = candidates.filter((g) => g.league === "ncaaf").length;
   const nflCount = candidates.filter((g) => g.league === "nfl").length;
-  const shape = boardShape(cfbCount, nflCount);
-  if (shape.cfb + shape.nfl < MIN_GAMES) {
+  const shape = boardShape({ cfb: cfbCount, nfl: nflCount }, settings);
+  if (shape.cfb + shape.nfl < settings.min_games) {
     // say what espn gave us, so a bad lookup is easy to spot in the logs
     return {
       skipped: "not enough games on espn",
@@ -100,15 +112,16 @@ export async function runSlatePicker() {
     };
   }
 
-  const slate = await askClaude(candidates, shape);
+  const featuredLeague = shape[settings.featured_league === "nfl" ? "nfl" : "cfb"] ? settings.featured_league : shape.cfb ? "ncaaf" : "nfl";
+  const slate = await askClaude(anthropicKey, candidates.filter((g) => shape[g.league === "nfl" ? "nfl" : "cfb"] > 0), shape, featuredLeague);
   const byId = new Map(candidates.map((g) => [g.id, g]));
   const chosen = [...new Map(slate.games.filter((s) => byId.has(s.espn_id)).map((s) => [s.espn_id, s])).values()];
   const pickedCfb = chosen.filter((s) => byId.get(s.espn_id)!.league === "ncaaf").slice(0, shape.cfb);
   const pickedNfl = chosen.filter((s) => byId.get(s.espn_id)!.league === "nfl").slice(0, shape.nfl);
   if (pickedCfb.length < shape.cfb || pickedNfl.length < shape.nfl) throw new Error("slate picker: incomplete slate");
   const games = [...pickedCfb, ...pickedNfl];
-  // the 2x game is a college game when there's one, otherwise an nfl game
-  const featurable = pickedCfb.length ? pickedCfb : pickedNfl;
+  // the 2x game comes from the featured league (settings), or the other one when it has none
+  const featurable = featuredLeague === "nfl" ? pickedNfl : pickedCfb;
   const featured = featurable.some((s) => s.espn_id === slate.featured_espn_id) ? slate.featured_espn_id : featurable[0].espn_id;
 
   // a new week, named one past the season's last "week N"
@@ -169,20 +182,20 @@ const submitSlate = (shape: Shape): Anthropic.Beta.BetaTool => ({
           },
         },
       },
-      featured_espn_id: { type: "string", description: `the ${shape.cfb ? "college" : "NFL"} game worth double points` },
+      featured_espn_id: { type: "string", description: "the featured game, worth double points" },
     },
   },
 });
 
-const system = (shape: Shape) => `You're Claude, acting as commissioner for a group of friends' weekly straight-up pick'em (no spreads, pick who wins). Each week you choose which games go on the board, and nobody can change them, so choose well.
+const system = (shape: Shape, featured: League) => `You're Claude, acting as commissioner for a group of friends' weekly straight-up pick'em (no spreads, pick who wins). Each week you choose which games go on the board, and nobody can change them, so choose well.
 
-Pick exactly ${shape.cfb} college games and ${shape.nfl} NFL games, and choose one of the ${shape.cfb ? "college" : "NFL"} games as the featured game, worth double points.
+Pick exactly ${shape.cfb} college games and ${shape.nfl} NFL games, and choose one of the ${featured === "nfl" ? "NFL" : "college"} games as the featured game, worth double points.
 
 What makes a good board, in this order of priority:
 1. College games where both teams are ranked. Take these first.
 2. Games where both teams have the same winning record (both 5-2, say). This counts for the NFL too.
 3. College games between power-conference teams (SEC, Big Ten, Big 12, ACC), and NFL division games.
-After that, break ties with games that should be close (the line in the list is there only to help you judge that), rivalries, and big-stage slots (primetime, national TV). Each game in the list is tagged with which of these it meets. Avoid obvious blowouts, even between big names. The featured game should be the biggest ${shape.cfb ? "college" : "NFL"} game of the week, usually the best ranked matchup. You can search the web for storylines if it helps, but don't overthink it.
+After that, break ties with games that should be close (the line in the list is there only to help you judge that), rivalries, and big-stage slots (primetime, national TV). Each game in the list is tagged with which of these it meets. Avoid obvious blowouts, even between big names. The featured game should be the biggest ${featured === "nfl" ? "NFL" : "college"} game of the week, usually the best ranked matchup. You can search the web for storylines if it helps, but don't overthink it.
 
 For each game, write one short sentence on why it's on the board, in your own voice: plain, a little dry, no hype, no emojis. Lowercase is fine. ${READ_ALOUD}
 
@@ -246,8 +259,8 @@ function candidateList(games: Candidate[]) {
     .join("\n");
 }
 
-async function askClaude(candidates: Candidate[], shape: Shape) {
-  const client = new Anthropic();
+async function askClaude(apiKey: string, candidates: Candidate[], shape: Shape, featured: League) {
+  const client = new Anthropic({ apiKey });
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     { role: "user", content: `Here's everything on this weekend:\n\n${candidateList(candidates)}\n\nPick the board.` },
   ];
@@ -259,7 +272,7 @@ async function askClaude(candidates: Candidate[], shape: Shape) {
       fallbacks: "default",
       thinking: { type: "adaptive" },
       output_config: { effort: "medium" },
-      system: system(shape),
+      system: system(shape, featured),
       tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5 }, submitSlate(shape)],
       messages,
     });
@@ -296,7 +309,7 @@ async function postToDiscord(
   label: string,
   rows: { away_abbr: string; home_abbr: string; kickoff: string; featured: boolean; slate_reason: string | null }[],
 ) {
-  const url = process.env.DISCORD_WEBHOOK_URL;
+  const url = await discordUrl("slate");
   if (!url) return;
   const lines = [...rows]
     .sort((a, b) => a.kickoff.localeCompare(b.kickoff))

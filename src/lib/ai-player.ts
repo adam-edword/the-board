@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { createAdminClient } from "@/lib/supabase/server";
+import { discordUrl, getSecrets, getSettings } from "@/lib/settings";
 
 // the ai player: a regular member of the board whose picks come from claude.
 // once a week (the morning of the week's first game, after admins have had
@@ -48,7 +49,10 @@ type AiPick = { game_id: number; side: "home" | "away" };
  * only one attempt runs every 20 minutes.
  */
 export async function runAiPlayer() {
-  if (!process.env.ANTHROPIC_API_KEY || !process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  if (!process.env.SUPABASE_SECRET_KEY) return { skipped: "not configured" };
+  const [settings, { anthropicKey }] = await Promise.all([getSettings(), getSecrets()]);
+  if (!settings.ai_player_enabled) return { skipped: "turned off" };
+  if (!anthropicKey) return { skipped: "no api key" };
   const db = createAdminClient();
 
   const { data: ai } = await db.from("profiles").select("id, name").eq("is_ai", true).eq("approved", true).maybeSingle();
@@ -95,7 +99,7 @@ export async function runAiPlayer() {
     .select("id");
   if (!claimed?.length) return { skipped: "throttled" };
 
-  const { picks, summary } = await askClaude(ai.name, due);
+  const { picks, summary } = await askClaude(anthropicKey, ai.name, due);
   const allowed = new Map(due.map((g) => [g.id, g]));
   const rows = picks
     .filter((p) => allowed.has(p.game_id) && (p.side === "home" || p.side === "away"))
@@ -139,7 +143,7 @@ async function postToDiscord(
   summary: string,
   db: ReturnType<typeof createAdminClient>,
 ) {
-  const url = process.env.DISCORD_WEBHOOK_URL;
+  const url = await discordUrl("ai_picks");
   if (!url) return;
   const picked = rows
     .map((r) => ({ r, g: games.get(r.game_id)! }))
@@ -252,8 +256,8 @@ function gameList(games: OpenGame[]) {
     .join("\n");
 }
 
-async function askClaude(name: string, games: OpenGame[]): Promise<{ picks: AiPick[]; summary: string }> {
-  const client = new Anthropic();
+async function askClaude(apiKey: string, name: string, games: OpenGame[]): Promise<{ picks: AiPick[]; summary: string }> {
+  const client = new Anthropic({ apiKey });
   const today = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", dateStyle: "full" }).format(new Date());
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     {

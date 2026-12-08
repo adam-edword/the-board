@@ -13,6 +13,8 @@ import { ADMIN_TABS, type AdminTab } from "./admin-tabs";
 import { GamesTab } from "./games-tab";
 import { PeopleTab } from "./people-tab";
 import { PickFixer } from "./pick-fixer";
+import { SettingsTab } from "./settings-tab";
+import { getSettings } from "@/lib/settings";
 
 
 export default async function AdminPage(props: PageProps<"/admin">) {
@@ -28,13 +30,22 @@ export default async function AdminPage(props: PageProps<"/admin">) {
   const prevWeek = after && after.season === week?.season ? after : undefined;
 
   const supabase = await createClient();
-  const [{ data: profiles }, weekData, members, { data: discordIds }] = await Promise.all([
+  const [{ data: profiles }, weekData, members, { data: discordIds }, settings, { data: hintRows }] = await Promise.all([
     supabase.from("profiles").select(PROFILE_COLUMNS).eq("is_bot", false).order("created_at"),
     week ? getWeekData(week.id) : null,
     getMembers(),
     // admin-only, for tagging people in discord
     supabase.rpc("admin_discord_ids"),
+    getSettings(),
+    supabase.rpc("admin_secret_hints"),
   ]);
+  const hint = (hintRows as { anthropic_key: string | null; discord_webhook: string | null }[] | null)?.[0];
+  const hints = {
+    anthropic_key: hint?.anthropic_key ?? null,
+    discord_webhook: hint?.discord_webhook ?? null,
+    anthropic_env: !!process.env.ANTHROPIC_API_KEY,
+    discord_env: !!process.env.DISCORD_WEBHOOK_URL,
+  };
   const discord = Object.fromEntries(((discordIds ?? []) as { id: string; discord_id: string | null }[]).map((d) => [d.id, d.discord_id ?? ""]));
   const people = (profiles ?? []) as Profile[];
   const waiting = people.filter((p) => !p.approved).length;
@@ -62,7 +73,7 @@ export default async function AdminPage(props: PageProps<"/admin">) {
         panels={{
           games:
             week && weekData ? (
-              <GamesTab weekId={week.id} prevWeekId={prevWeek?.id ?? null} label={week.label} games={weekData.games} locked={week.auto_slate} />
+              <GamesTab weekId={week.id} prevWeekId={prevWeek?.id ?? null} label={week.label} games={weekData.games} locked={week.auto_slate && settings.commissioner_enabled} />
             ) : (
               noWeeks
             ),
@@ -142,6 +153,11 @@ export default async function AdminPage(props: PageProps<"/admin">) {
                 </form>
               </CardContent>
             </Card>
+          ),
+          settings: (
+            <div className="max-w-2xl">
+              <SettingsTab initial={settings} hints={hints} />
+            </div>
           ),
         }}
       />
