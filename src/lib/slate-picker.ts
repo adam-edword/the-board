@@ -11,9 +11,22 @@ import { READ_ALOUD } from "@/lib/ai-player";
 
 const MODEL = "claude-opus-5-5";
 const TZ = "America/Chicago";
-// the board's usual shape: 6 college, 3 nfl, and the 2x game is a college one
+// the board's usual shape: 6 college, 3 nfl, and the 2x game is a college one.
+// the game count comes first: if one league is short (army-navy week, january),
+// the other fills the empty spots. a board needs at least MIN_GAMES to go up.
+const BOARD_GAMES = 9;
 const CFB_GAMES = 6;
-const NFL_GAMES = 3;
+const MIN_GAMES = 3;
+
+type Shape = { cfb: number; nfl: number };
+
+function boardShape(cfbCount: number, nflCount: number): Shape {
+  let cfb = Math.min(CFB_GAMES, cfbCount);
+  const nfl = Math.min(BOARD_GAMES - cfb, nflCount);
+  // nfl came up short too: give college the rest
+  cfb = Math.min(cfbCount, BOARD_GAMES - nfl);
+  return { cfb, nfl };
+}
 const RETRY_MS = 20 * 60_000;
 
 type Candidate = EspnGame & { id: string };
@@ -78,7 +91,8 @@ export async function runSlatePicker() {
     .map((g) => ({ ...g, id: g.espnId }));
   const cfbCount = candidates.filter((g) => g.league === "ncaaf").length;
   const nflCount = candidates.filter((g) => g.league === "nfl").length;
-  if (cfbCount < CFB_GAMES || nflCount < NFL_GAMES) {
+  const shape = boardShape(cfbCount, nflCount);
+  if (shape.cfb + shape.nfl < MIN_GAMES) {
     // say what espn gave us, so a bad lookup is easy to spot in the logs
     return {
       skipped: "not enough games on espn",
@@ -86,14 +100,16 @@ export async function runSlatePicker() {
     };
   }
 
-  const slate = await askClaude(candidates);
+  const slate = await askClaude(candidates, shape);
   const byId = new Map(candidates.map((g) => [g.id, g]));
   const chosen = [...new Map(slate.games.filter((s) => byId.has(s.espn_id)).map((s) => [s.espn_id, s])).values()];
-  const pickedCfb = chosen.filter((s) => byId.get(s.espn_id)!.league === "ncaaf").slice(0, CFB_GAMES);
-  const pickedNfl = chosen.filter((s) => byId.get(s.espn_id)!.league === "nfl").slice(0, NFL_GAMES);
-  if (pickedCfb.length < CFB_GAMES || pickedNfl.length < NFL_GAMES) throw new Error("slate picker: incomplete slate");
+  const pickedCfb = chosen.filter((s) => byId.get(s.espn_id)!.league === "ncaaf").slice(0, shape.cfb);
+  const pickedNfl = chosen.filter((s) => byId.get(s.espn_id)!.league === "nfl").slice(0, shape.nfl);
+  if (pickedCfb.length < shape.cfb || pickedNfl.length < shape.nfl) throw new Error("slate picker: incomplete slate");
   const games = [...pickedCfb, ...pickedNfl];
-  const featured = pickedCfb.some((s) => s.espn_id === slate.featured_espn_id) ? slate.featured_espn_id : pickedCfb[0].espn_id;
+  // the 2x game is a college game when there's one, otherwise an nfl game
+  const featurable = pickedCfb.length ? pickedCfb : pickedNfl;
+  const featured = featurable.some((s) => s.espn_id === slate.featured_espn_id) ? slate.featured_espn_id : featurable[0].espn_id;
 
   // a new week, named one past the season's last "week N"
   const { data: weeks } = await db.from("weeks").select("label, season");
@@ -132,9 +148,9 @@ export async function runSlatePicker() {
 
 // ---------------------------------------------------------------- claude
 
-const SUBMIT_SLATE: Anthropic.Beta.BetaTool = {
+const submitSlate = (shape: Shape): Anthropic.Beta.BetaTool => ({
   name: "submit_slate",
-  description: `Post this week's board. Call this once, at the end, with exactly ${CFB_GAMES} college games and ${NFL_GAMES} NFL games.`,
+  description: `Post this week's board. Call this once, at the end, with exactly ${shape.cfb} college games and ${shape.nfl} NFL games.`,
   strict: true,
   input_schema: {
     type: "object",
@@ -153,20 +169,20 @@ const SUBMIT_SLATE: Anthropic.Beta.BetaTool = {
           },
         },
       },
-      featured_espn_id: { type: "string", description: "the college game worth double points" },
+      featured_espn_id: { type: "string", description: `the ${shape.cfb ? "college" : "NFL"} game worth double points` },
     },
   },
-};
+});
 
-const SYSTEM = `You're Claude, acting as commissioner for a group of friends' weekly straight-up pick'em (no spreads, pick who wins). Each week you choose which games go on the board, and nobody can change them, so choose well.
+const system = (shape: Shape) => `You're Claude, acting as commissioner for a group of friends' weekly straight-up pick'em (no spreads, pick who wins). Each week you choose which games go on the board, and nobody can change them, so choose well.
 
-Pick exactly ${CFB_GAMES} college games and ${NFL_GAMES} NFL games, and choose one of the college games as the featured game, worth double points.
+Pick exactly ${shape.cfb} college games and ${shape.nfl} NFL games, and choose one of the ${shape.cfb ? "college" : "NFL"} games as the featured game, worth double points.
 
 What makes a good board, in this order of priority:
 1. College games where both teams are ranked. Take these first.
 2. Games where both teams have the same winning record (both 5-2, say). This counts for the NFL too.
 3. College games between power-conference teams (SEC, Big Ten, Big 12, ACC), and NFL division games.
-After that, break ties with games that should be close (the line in the list is there only to help you judge that), rivalries, and big-stage slots (primetime, national TV). Each game in the list is tagged with which of these it meets. Avoid obvious blowouts, even between big names. The featured game should be the biggest college game of the week, usually the best ranked matchup. You can search the web for storylines if it helps, but don't overthink it.
+After that, break ties with games that should be close (the line in the list is there only to help you judge that), rivalries, and big-stage slots (primetime, national TV). Each game in the list is tagged with which of these it meets. Avoid obvious blowouts, even between big names. The featured game should be the biggest ${shape.cfb ? "college" : "NFL"} game of the week, usually the best ranked matchup. You can search the web for storylines if it helps, but don't overthink it.
 
 For each game, write one short sentence on why it's on the board, in your own voice: plain, a little dry, no hype, no emojis. Lowercase is fine. ${READ_ALOUD}
 
@@ -189,7 +205,7 @@ const NFL_DIVISIONS: Record<string, string> = Object.fromEntries(
   }).flatMap(([division, teams]) => teams.map((t) => [t, division])),
 );
 
-// which of the group's priorities a game meets, best first (see SYSTEM)
+// which of the group's priorities a game meets, best first (see system())
 function priorities(g: EspnGame) {
   const tags: string[] = [];
   if (g.league === "ncaaf" && g.homeRank && g.awayRank) tags.push("both ranked");
@@ -230,7 +246,7 @@ function candidateList(games: Candidate[]) {
     .join("\n");
 }
 
-async function askClaude(candidates: Candidate[]) {
+async function askClaude(candidates: Candidate[], shape: Shape) {
   const client = new Anthropic();
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     { role: "user", content: `Here's everything on this weekend:\n\n${candidateList(candidates)}\n\nPick the board.` },
@@ -243,8 +259,8 @@ async function askClaude(candidates: Candidate[]) {
       fallbacks: "default",
       thinking: { type: "adaptive" },
       output_config: { effort: "medium" },
-      system: SYSTEM,
-      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5 }, SUBMIT_SLATE],
+      system: system(shape),
+      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5 }, submitSlate(shape)],
       messages,
     });
     const message = await stream.finalMessage();
