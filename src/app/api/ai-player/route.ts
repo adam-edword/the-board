@@ -5,6 +5,7 @@ import { runRecapPoster } from "@/lib/recap-poster";
 import { runPickReminder } from "@/lib/pick-reminder";
 import { runOutbox } from "@/lib/outbox";
 import { checkHealth, errorText } from "@/lib/alerts";
+import { runChampionRaces } from "@/lib/champions";
 
 // trigger for a scheduled task: curl -H "Authorization: Bearer $CRON_SECRET" https://<site>/api/ai-player
 // posts finished weeks' recaps, queued messages and pick reminders, then runs
@@ -29,6 +30,7 @@ export async function GET(request: NextRequest) {
     reminder: await run("pick reminder", runPickReminder),
     slate: await run("slate picker", runSlatePicker),
     player: await run("ai player", runAiPlayer),
+    champions: await run("champion picks", runChampionRaces),
   };
   await checkHealth(results).catch((e) => console.error("health check failed", e));
   return NextResponse.json(results);

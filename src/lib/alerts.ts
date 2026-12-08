@@ -49,6 +49,7 @@ const JOBS: Record<string, string> = {
   reminder: "pick reminders",
   slate: "the commissioner",
   player: "claude's picks",
+  champions: "champion picks",
 };
 
 /**

@@ -137,5 +137,33 @@ export async function getSeasonData(season: number) {
     if (rows.length < PAGE) break;
   }
 
-  return { weeks, games: (games ?? []) as Game[], picks, adjustments: (adjustments ?? []) as Adjustment[] };
+  // champion picks that came true count like a bonus in the week of the title
+  // game (or the season's last week, if that game isn't on the board)
+  const { data: races } = await supabase.from("champion_races").select("league, winner_abbr, points").eq("season", season).not("winner_abbr", "is", null);
+  const bonuses: Adjustment[] = [];
+  if (races?.length) {
+    const { data: champPicks } = await supabase.from("champion_picks").select("user_id, league, team_abbr").eq("season", season);
+    const lastWeek = weeks[weeks.length - 1];
+    for (const r of races) {
+      const titleWeek =
+        (games ?? []).find((g) => g.big_game && /national championship|super bowl/i.test(g.note ?? "") && g.league === r.league)?.week_id ?? lastWeek?.id;
+      if (!titleWeek) continue;
+      for (const p of champPicks ?? []) {
+        if (p.league !== r.league || p.team_abbr !== r.winner_abbr) continue;
+        bonuses.push({
+          user_id: p.user_id,
+          week_id: titleWeek,
+          points: r.points,
+          correct: null,
+          decided: null,
+          edited: false,
+          cfb_points: r.league === "ncaaf" ? r.points : 0,
+          nfl_points: r.league === "nfl" ? r.points : 0,
+          champion: true,
+        });
+      }
+    }
+  }
+
+  return { weeks, games: (games ?? []) as Game[], picks, adjustments: [...((adjustments ?? []) as Adjustment[]), ...bonuses] };
 }

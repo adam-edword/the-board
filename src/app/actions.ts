@@ -477,3 +477,15 @@ export async function setSecret(name: "anthropic_key" | "discord_webhook", value
   revalidatePath("/admin");
   return { ok: true };
 }
+
+// ---------------------------------------------------------------- champion picks
+
+export async function setChampionPick(season: number, league: "ncaaf" | "nfl", team: string | null) {
+  const supabase = await createClient();
+  const me = await getMe();
+  if (!me) return { error: "you got signed out, refresh and sign back in" };
+  const { error } = await supabase.rpc("set_champion_pick", { p_season: season, p_league: league, p_team: team });
+  if (error) return { error: error.message.includes("locked") ? "champion picks are locked" : "couldn't save that pick" };
+  revalidatePath("/");
+  return { ok: true };
+}

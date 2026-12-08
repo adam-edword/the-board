@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { BoardGrid } from "@/components/board-grid";
+import { ChampionPicks, type ChampionRace } from "@/components/champion-picks";
+import { createClient } from "@/lib/supabase/server";
+import type { Marker } from "@/lib/markers";
 import { checkCron } from "@/lib/alerts";
 import { WeekRecap } from "@/components/week-recap";
 import { LockCountdown } from "@/components/lock-countdown";
@@ -107,6 +110,26 @@ export default async function BoardPage(props: PageProps<"/">) {
     members,
   );
   const noCoin = coinlessThisWeek(season, throughIdx, members);
+
+  // champion picks, on the current season's newest week
+  let champ: { races: ChampionRace[]; mine: Record<string, string>; picks: { user_id: string; league: "ncaaf" | "nfl"; team_abbr: string }[] } | null = null;
+  if (week.id === weeks[0].id) {
+    const supabase = await createClient();
+    const [{ data: races }, { data: champPicks }] = await Promise.all([
+      supabase.from("champion_races").select("season, league, teams, locks_at, winner_abbr, points").eq("season", week.season).order("locks_at"),
+      supabase.from("champion_picks").select("user_id, league, team_abbr").eq("season", week.season),
+    ]);
+    if (races?.length) {
+      champ = {
+        races: races.map((r) => ({ ...r, locked: hasPassed(r.locks_at) })) as ChampionRace[],
+        mine: Object.fromEntries((champPicks ?? []).filter((p) => p.user_id === me.id).map((p) => [p.league, p.team_abbr])),
+        picks: (champPicks ?? []) as { user_id: string; league: "ncaaf" | "nfl"; team_abbr: string }[],
+      };
+    }
+  }
+  const champMarkers: Record<string, Marker> = Object.fromEntries(
+    members.map((m) => [m.id, { id: m.id, name: firstName(m.name).toLowerCase(), color: m.marker_color, font: m.marker_font, bot: m.is_bot }]),
+  );
   const seasonTotals = Object.fromEntries(members.map((m) => [m.id, { points: stats.get(m.id)?.points ?? 0, edited: !!stats.get(m.id)?.edited }]));
 
   const mine = new Map(picks.filter((p) => p.user_id === me.id).map((p) => [p.game_id, p.side]));
@@ -153,6 +176,7 @@ export default async function BoardPage(props: PageProps<"/">) {
         <Empty>no games added to this week yet.</Empty>
       ) : (
         <>
+          {champ && <ChampionPicks races={champ.races} mine={champ.mine} picks={champ.picks} markers={champMarkers} />}
           <WeekRecap label={week.label} games={games} picks={picks} adjustments={adjustments} members={members} />
           <SlateReasons games={games} />
           <BoardGrid games={games} members={members} picks={picks} picked={picked} meId={me.id} adjustments={adjustments} seasonTotals={seasonTotals} noCoin={noCoin} />
@@ -193,4 +217,8 @@ function coinlessThisWeek(season: Awaited<ReturnType<typeof getSeasonData>>, idx
   return members
     .filter((m) => !m.is_bot && !covered.has(m.id) && new Date(m.created_at ?? 0).getTime() <= prevFirst)
     .map((m) => m.id);
+}
+
+function hasPassed(iso: string) {
+  return new Date(iso).getTime() <= Date.now();
 }
