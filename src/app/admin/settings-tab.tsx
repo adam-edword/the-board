@@ -36,6 +36,9 @@ export function SettingsTab({ initial, hints, alerts, cronAt }: { initial: Board
       if (res?.error) {
         setS(before);
         toast.error(res.error);
+      } else {
+        // a quiet confirmation, one at a time even when clicking around fast
+        toast.success("saved", { id: "settings-saved", duration: 1500 });
       }
     });
   }
