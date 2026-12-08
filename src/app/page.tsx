@@ -4,6 +4,8 @@ import { after } from "next/server";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { BoardGrid } from "@/components/board-grid";
 import { ChampionPicks, type ChampionRace } from "@/components/champion-picks";
+import { SeasonTakeover } from "@/components/season-takeover";
+import { recentlyFinishedSeason } from "@/lib/season-results";
 import { createClient } from "@/lib/supabase/server";
 import type { Marker } from "@/lib/markers";
 import { checkCron } from "@/lib/alerts";
@@ -90,6 +92,8 @@ export default async function BoardPage(props: PageProps<"/">) {
   }
 
   const week = weeks.find((w) => String(w.id) === sp.week) ?? weeks[0];
+  // a season that just ended sends everyone to its champion screen once
+  const finished = await recentlyFinishedSeason([...new Set(weeks.map((w) => w.season))]);
   const [{ games, picks, picked, adjustments }, members, season, aiSummary] = await Promise.all([
     getWeekData(week.id),
     getMembers(),
@@ -146,6 +150,7 @@ export default async function BoardPage(props: PageProps<"/">) {
   return (
     <div className="space-y-5">
       <AutoRefresh seconds={anyActive ? 45 : 300} />
+      {finished && <SeasonTakeover season={finished} />}
 
       <div className="flex items-center justify-between gap-3">
         <div>

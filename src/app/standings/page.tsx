@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import { TrophyIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CoinIcon } from "@/components/coin-icon";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { TrophyViewer } from "@/components/trophy-viewer";
+import { getSeasonResults } from "@/lib/season-results";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getChampions, getMe, getMembers, getSeasonData, getSeasons } from "@/lib/data";
+import { getMe, getMembers, getSeasonData, getSeasons } from "@/lib/data";
 import { markerStyle } from "@/lib/markers";
 import { firstName } from "@/lib/format";
 import { seasonStats } from "@/lib/stats";
@@ -25,9 +27,10 @@ export default async function StandingsPage(props: PageProps<"/standings">) {
   const { season: asked } = await props.searchParams;
   const season = seasons.find((s) => String(s) === asked) ?? current;
   const past = season !== current;
-  // champ banner: this season's winner if it's over, or last season's otherwise
-  const bannerSeason = past ? season : seasons[1];
-  const banner = bannerSeason ? await getChampions(bannerSeason) : null;
+  // the trophy case: every season that's over, newest first, each with its two champions
+  const finishedResults = (await Promise.all(seasons.map((y) => getSeasonResults(y, me.id, current)))).filter(
+    (r): r is NonNullable<typeof r> => !!r && r.final,
+  );
   const [{ weeks: seasonWeeks, games, picks, adjustments }, members] = await Promise.all([
     getSeasonData(season),
     getMembers(),
@@ -78,26 +81,65 @@ export default async function StandingsPage(props: PageProps<"/standings">) {
         )}
       </div>
 
-      {banner && (
-        <Card className={cn("flex-row items-center gap-3 px-4", past && "bg-live/10 ring-live/40")}>
-          <TrophyIcon className={cn("shrink-0 text-live", past ? "size-7" : "size-5")} />
-          <div>
-            <div className={cn(past ? "text-base font-semibold" : "text-sm text-muted-foreground")}>
-              {past ? `${season} champion${banner.champs.length > 1 ? "s" : ""}` : `${bannerSeason} champ${banner.champs.length > 1 ? "s" : ""}`}
-            </div>
-            <div className="text-sm">
-              {banner.champs.map((m, i) => (
-                <span key={m.id}>
-                  {i > 0 && " & "}
-                  <span style={{ ...markerStyle({ color: m.marker_color, font: m.marker_font }), fontSize: past ? 26 : 20 }}>
-                    {firstName(m.name).toLowerCase()}
-                  </span>
-                </span>
-              ))}{" "}
-              <span className="text-muted-foreground">with {banner.points} points</span>
-            </div>
-          </div>
+      {finishedResults.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-1.5">
+              <TrophyIcon className="size-4 text-live" /> trophy case
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {finishedResults.map((r, i) => (
+                <li key={r.season} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+                  <span className="w-12 font-semibold tabular-nums">{r.season}</span>
+                  {(
+                    [
+                      ["grand", "grand champion", r.grand],
+                      ["regular", "regular season", r.regular],
+                    ] as const
+                  ).map(([kind, label, who]) => (
+                    <div key={kind} className="flex min-w-0 items-center gap-2">
+                      {i < 3 ? (
+                        <TrophyViewer kind={kind} interactive={false} className="h-20 w-14 shrink-0" />
+                      ) : (
+                        <TrophyIcon className="size-5 shrink-0 text-live" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs text-muted-foreground">{label}</p>
+                        <div className="truncate">
+                          {who.length
+                            ? who.map((w, k) => (
+                                <span key={w.member.id}>
+                                  {k > 0 && " & "}
+                                  <span style={{ ...markerStyle({ color: w.member.marker_color, font: w.member.marker_font }), fontSize: 22 }}>
+                                    {firstName(w.member.name).toLowerCase()}
+                                  </span>
+                                </span>
+                              ))
+                            : "–"}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  <Button asChild variant="ghost" size="sm" className="ml-auto">
+                    <Link href={`/season/${r.season}`}>see the season</Link>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
         </Card>
+      )}
+
+      {me.is_admin && !finishedResults.some((r) => r.season === current) && (
+        <p className="text-xs text-muted-foreground">
+          admins:{" "}
+          <Link href={`/season/${current}?preview=1`} className="underline underline-offset-2">
+            preview the end-of-season screen
+          </Link>{" "}
+          with this season&apos;s standings so far.
+        </p>
       )}
 
       <Card className="py-0">

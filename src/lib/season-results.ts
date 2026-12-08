@@ -202,3 +202,28 @@ export function ordinal(n: number) {
   const s = ["th", "st", "nd", "rd"], v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
+
+/**
+ * the most recent season that's over, if it ended within the last 45 days:
+ * the board sends everyone to its champion screen once (season-takeover.tsx).
+ */
+export async function recentlyFinishedSeason(seasons: number[]): Promise<number | null> {
+  const supabase = await createClient();
+  for (const [i, season] of seasons.slice(0, 2).entries()) {
+    const { data: weeks } = await supabase.from("weeks").select("id").eq("season", season);
+    const ids = (weeks ?? []).map((w) => w.id);
+    if (!ids.length) continue;
+    const [{ data: games }, { data: races }] = await Promise.all([
+      supabase.from("games").select("kickoff, status").in("week_id", ids),
+      supabase.from("champion_races").select("winner_abbr").eq("season", season),
+    ]);
+    const list = games ?? [];
+    if (!list.length) continue;
+    const over =
+      i > 0 || (list.every((g) => g.status === "post" || g.status === "void") && (races ?? []).length > 0 && (races ?? []).every((r) => r.winner_abbr));
+    if (!over) continue;
+    const last = Math.max(...list.map((g) => new Date(g.kickoff).getTime()));
+    return Date.now() - last < 45 * 86_400_000 ? season : null;
+  }
+  return null;
+}
