@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { CalendarPlusIcon, RefreshCwIcon, TrashIcon } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { PROFILE_COLUMNS, getMe, getMembers, getWeekData, getWeeks } from "@/lib/data";
 import type { Profile } from "@/lib/types";
 import { deleteWeek, refreshScores, renameWeek, startNewSeason } from "@/app/actions";
@@ -38,6 +38,10 @@ export default async function AdminPage(props: PageProps<"/admin">) {
     supabase.rpc("admin_discord_ids"),
     getSettings(),
     supabase.rpc("admin_secret_hints"),
+  ]);
+  const [{ data: alerts }, { data: syncState }] = await Promise.all([
+    supabase.from("alerts").select("key, message, fails, first_at, notified_at").order("first_at"),
+    createAdminClient().from("sync_state").select("cron_at").eq("id", 1).maybeSingle(),
   ]);
   const hint = (hintRows as { anthropic_key: string | null; discord_webhook: string | null }[] | null)?.[0];
   const hints = {
@@ -156,7 +160,7 @@ export default async function AdminPage(props: PageProps<"/admin">) {
           ),
           settings: (
             <div className="max-w-2xl">
-              <SettingsTab initial={settings} hints={hints} />
+              <SettingsTab initial={settings} hints={hints} alerts={alerts ?? []} cronAt={syncState?.cron_at ?? null} />
             </div>
           ),
         }}

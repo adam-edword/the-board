@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { BoardGrid } from "@/components/board-grid";
+import { checkCron } from "@/lib/alerts";
 import { WeekRecap } from "@/components/week-recap";
 import { LockCountdown } from "@/components/lock-countdown";
 import { WeekPicker } from "@/components/week-picker";
@@ -62,6 +63,11 @@ export default async function BoardPage(props: PageProps<"/">) {
       await runAiPlayer();
     } catch (e) {
       console.error("ai player failed", e);
+    }
+    try {
+      await checkCron();
+    } catch (e) {
+      console.error("cron check failed", e);
     }
   });
 

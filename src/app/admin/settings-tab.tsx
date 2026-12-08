@@ -22,7 +22,9 @@ const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
 // admin > settings: the commissioner, claude, and discord. every change saves right away.
 type Hints = { anthropic_key: string | null; discord_webhook: string | null; anthropic_env: boolean; discord_env: boolean };
 
-export function SettingsTab({ initial, hints }: { initial: BoardSettings; hints: Hints }) {
+type Alert = { key: string; message: string; fails: number; first_at: string; notified_at: string | null };
+
+export function SettingsTab({ initial, hints, alerts, cronAt }: { initial: BoardSettings; hints: Hints; alerts: Alert[]; cronAt: string | null }) {
   const [s, setS] = useState(initial);
   const [, start] = useTransition();
 
@@ -43,6 +45,32 @@ export function SettingsTab({ initial, hints }: { initial: BoardSettings; hints:
 
   return (
     <div className="space-y-5">
+      <Card>
+        <CardHeader>
+          <CardTitle>status</CardTitle>
+          <CardDescription>
+            {cronAt ? <>the scheduled task last ran {ago(cronAt)}.</> : "the scheduled task hasn't checked in yet."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {alerts.length ? (
+            <ul className="divide-y rounded-lg border">
+              {alerts.map((a) => (
+                <li key={a.key} className="space-y-0.5 px-3 py-2">
+                  <p className="text-sm">{a.message}</p>
+                  <p className="text-xs text-muted-foreground">
+                    since {ago(a.first_at)}
+                    {a.notified_at ? ", posted to discord" : `, ${a.fails} ${a.fails === 1 ? "miss" : "misses"} so far`}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">everything&apos;s working.</p>
+          )}
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>commissioner</CardTitle>
@@ -219,6 +247,14 @@ export function SettingsTab({ initial, hints }: { initial: BoardSettings; hints:
       </Card>
     </div>
   );
+}
+
+function ago(iso: string) {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  return hours < 48 ? `${hours}h ago` : `${Math.round(hours / 24)} days ago`;
 }
 
 function Row({ label, hint, htmlFor, children }: { label: string; hint?: string; htmlFor?: string; children: React.ReactNode }) {
