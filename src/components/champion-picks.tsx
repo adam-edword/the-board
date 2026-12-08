@@ -22,7 +22,7 @@ export type ChampionRace = {
   locked: boolean; // worked out on the server when the page loads
 };
 
-const TITLE: Record<League, string> = { ncaaf: "national champion", nfl: "super bowl" };
+const TITLE: Record<League, string> = { ncaaf: "national championship", nfl: "super bowl" };
 
 // "who wins it all?" cards above the board while a playoff race is open (pick),
 // locked (everyone's picks show), or just settled.
