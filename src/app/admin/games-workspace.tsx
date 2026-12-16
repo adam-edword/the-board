@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useOptimistic, useState, useTransition } from "react";
 import { ArrowLeftRightIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, Loader2Icon, PlusIcon, StarIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
-import { addGame, proposeFeatureMove, proposeSwap, removeGame, setFeatured, voteSwap } from "@/app/actions";
+import { addGame, cancelSwap, proposeFeatureMove, proposeSwap, removeGame, setFeatured, voteSwap } from "@/app/actions";
 import { cn } from "@/lib/utils";
 import { isLocked, kickoffLabel } from "@/lib/format";
 import { useTimeZone } from "@/lib/use-time-zone";
@@ -66,11 +66,12 @@ export type SwapView = {
   kind: "game" | "feature";
   outLabel: string;
   inLabel: string;
-  status: "pending" | "done" | "rejected" | "expired";
+  status: "pending" | "done" | "rejected" | "expired" | "cancelled";
   proposedBy: string;
   approvedBy: string[];
   waitingOn: string[];
   canVote: boolean;
+  canCancel: boolean; // i proposed it
 };
 
 export function GamesWorkspace({ weekId, label, games: serverGames, start, locked, swaps = [] }: {
@@ -125,6 +126,18 @@ export function GamesWorkspace({ weekId, label, games: serverGames, start, locke
         toast.success(!approve ? "swap rejected" : res?.applied ? "swapped" : "approved. waiting on the other admins");
       } catch {
         toast.error("couldn't save your vote");
+      }
+    });
+  }
+  function cancel(id: number) {
+    if (!window.confirm("cancel this proposal?")) return;
+    startSwap(async () => {
+      try {
+        const res = await cancelSwap(id);
+        if (res?.error) return void toast.error(res.error);
+        toast.success("cancelled");
+      } catch {
+        toast.error("couldn't cancel that");
       }
     });
   }
@@ -249,7 +262,7 @@ export function GamesWorkspace({ weekId, label, games: serverGames, start, locke
         </CardContent>
       </Card>
 
-      {locked && swaps.length > 0 && <SwapList swaps={swaps} onVote={vote} busy={swapping} />}
+      {locked && swaps.length > 0 && <SwapList swaps={swaps} onVote={vote} onCancel={cancel} busy={swapping} />}
       </div>
 
       {!locked && <EspnBrowser added={new Set(games.map((g) => g.espn_id))} onAdd={add} start={start} />}
@@ -266,7 +279,12 @@ export function GamesWorkspace({ weekId, label, games: serverGames, start, locke
   );
 }
 
-function SwapList({ swaps, onVote, busy }: { swaps: SwapView[]; onVote: (id: number, approve: boolean) => void; busy: boolean }) {
+function SwapList({ swaps, onVote, onCancel, busy }: {
+  swaps: SwapView[];
+  onVote: (id: number, approve: boolean) => void;
+  onCancel: (id: number) => void;
+  busy: boolean;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -298,6 +316,11 @@ function SwapList({ swaps, onVote, busy }: { swaps: SwapView[]; onVote: (id: num
                     <XIcon /> reject
                   </Button>
                 </>
+              )}
+              {s.status === "pending" && s.canCancel && (
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => onCancel(s.id)}>
+                  <XIcon /> cancel
+                </Button>
               )}
             </li>
           ))}

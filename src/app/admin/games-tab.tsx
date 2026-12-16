@@ -42,6 +42,7 @@ async function getSwaps(weekId: number): Promise<SwapView[]> {
       approvedBy: votes.filter((v) => v.approve).map((v) => name(v.admin_id)),
       waitingOn: (admins ?? []).filter((a) => !votes.some((v) => v.admin_id === a.id)).map((a) => a.name.toLowerCase()),
       canVote: !!me && !votes.some((v) => v.admin_id === me.id),
+      canCancel: !!me && s.proposed_by === me.id,
     };
   });
 }

@@ -328,6 +328,35 @@ export async function voteSwap(swapId: number, approve: boolean) {
   return { ok: true, applied };
 }
 
+// whoever proposed a swap can take it back while it's still pending
+export async function cancelSwap(swapId: number) {
+  const me = await requireAdmin();
+  const supabase = await createClient();
+  const { data: rows } = await supabase
+    .from("slate_swaps")
+    .update({ status: "cancelled" })
+    .eq("id", swapId)
+    .eq("proposed_by", me.id)
+    .eq("status", "pending")
+    .select("kind, out_label, in_label");
+  const swap = rows?.[0];
+  if (!swap) return { error: "that swap isn't pending anymore" };
+  try {
+    await postToDiscord({
+      username: "the board",
+      title: swap.kind === "feature" ? "2x move cancelled" : "swap cancelled",
+      description:
+        swap.kind === "feature"
+          ? `${me.name.toLowerCase()} took back moving the 2x to **${swap.in_label}**.`
+          : `${me.name.toLowerCase()} took back swapping **${swap.out_label}** for **${swap.in_label}**. the board stays as is.`,
+    });
+  } catch (e) {
+    console.error("swap discord post failed", e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 // moving the 2x to another game already on the board, same approval rule
 export async function proposeFeatureMove(weekId: number, gameId: number) {
   const me = await requireAdmin();
