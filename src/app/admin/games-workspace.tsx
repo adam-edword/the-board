@@ -508,7 +508,7 @@ function EspnBrowser({ added, onAdd, start, title = "add games from espn", actio
                     </div>
                   </div>
                   <span className="hidden shrink-0 text-right text-xs text-muted-foreground sm:block">
-                    {kickoffLabel(g.kickoff, tz)}
+                    {kickoffLabel(g.kickoff, tz, true)}
                     {g.network && <span className="block">{g.network}</span>}
                   </span>
                   {isAdded ? (

@@ -2,10 +2,12 @@
 // browser then switches kickoff times to its own time zone (see useTimeZone)
 export const TIME_ZONE = "America/Chicago";
 
-export function kickoffLabel(iso: string, timeZone: string = TIME_ZONE) {
+// "fri 3:00 pm", or "fri jan 1, 3:00 pm" with the date (for lists that span weeks)
+export function kickoffLabel(iso: string, timeZone: string = TIME_ZONE, withDate = false) {
   return new Intl.DateTimeFormat("en-US", {
     timeZone,
     weekday: "short",
+    ...(withDate ? { month: "short", day: "numeric" } : {}),
     hour: "numeric",
     minute: "2-digit",
   })
