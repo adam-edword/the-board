@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { CoinIcon } from "@/components/coin-icon";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrophyViewer } from "@/components/trophy-viewer";
-import { getSeasonResults } from "@/lib/season-results";
+import { getSeasonResults, hasPostseason, regularSeasonStats } from "@/lib/season-results";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getMe, getMembers, getSeasonData, getSeasons } from "@/lib/data";
@@ -31,11 +31,11 @@ export default async function StandingsPage(props: PageProps<"/standings">) {
   const finishedResults = (await Promise.all(seasons.map((y) => getSeasonResults(y, me.id, current)))).filter(
     (r): r is NonNullable<typeof r> => !!r && r.final,
   );
-  const [{ weeks: seasonWeeks, games, picks, adjustments }, members] = await Promise.all([
-    getSeasonData(season),
-    getMembers(),
-  ]);
+  const [data, members] = await Promise.all([getSeasonData(season), getMembers()]);
+  const { weeks: seasonWeeks, games, picks, adjustments } = data;
   const stats = seasonStats(seasonWeeks, games, picks, adjustments, members);
+  // once bowls/playoffs start, split points into the two title races
+  const regular = hasPostseason(games) ? regularSeasonStats(data, members) : null;
   const hasCoin = members.some((m) => m.is_bot);
 
   // weekly breakdown: weeks in order, opening on the latest week with a final game
@@ -149,6 +149,16 @@ export default async function StandingsPage(props: PageProps<"/standings">) {
               <TableHead className="w-8">#</TableHead>
               <TableHead>name</TableHead>
               <TableHead className="text-right">points</TableHead>
+              {regular && (
+                <>
+                  <TableHead className="text-right" title="regular season games only: the regular season title">
+                    regular
+                  </TableHead>
+                  <TableHead className="text-right" title="bowls, playoffs and champion picks">
+                    playoffs
+                  </TableHead>
+                </>
+              )}
               <TableHead className="text-right">right</TableHead>
               <TableHead className="text-right">wrong</TableHead>
               <TableHead className="text-right">%</TableHead>
@@ -186,6 +196,12 @@ export default async function StandingsPage(props: PageProps<"/standings">) {
                   {s.points}
                   {s.edited && <span title="includes an admin edit">*</span>}
                 </TableCell>
+                {regular && (
+                  <>
+                    <TableCell className="text-right font-mono tabular-nums">{regular.get(m.id)?.points ?? 0}</TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">{s.points - (regular.get(m.id)?.points ?? 0)}</TableCell>
+                  </>
+                )}
                 <TableCell className="text-right font-mono text-muted-foreground tabular-nums">{s.correct}</TableCell>
                 <TableCell className="text-right font-mono text-muted-foreground tabular-nums">{s.decided - s.correct}</TableCell>
                 <TableCell className="text-right font-mono text-muted-foreground tabular-nums">{pct(s.correct, s.decided)}</TableCell>
