@@ -35,7 +35,8 @@ export async function setPick(gameId: number, side: Side | null) {
         .from("picks")
         .upsert({ user_id: me.id, game_id: gameId, side, edited: false, auto: false, updated_at: new Date().toISOString() })
     : await supabase.from("picks").delete().eq("user_id", me.id).eq("game_id", gameId);
-  if (error) return { error: "that game already kicked off" };
+  // rls refuses picks once the game starts; anything else is a hiccup
+  if (error) return { error: isLocked(game) ? "that game already kicked off" : "couldn't save that pick, try again" };
 
   revalidatePath("/");
   return { ok: true };

@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/server";
 import { fetchGame, type EspnGame, type League } from "@/lib/espn";
+import { errorText } from "@/lib/alerts";
 
 const MIN_INTERVAL_MS = 60_000;
 const FULL_INTERVAL_MS = 6 * 3600_000;
@@ -72,6 +73,13 @@ export async function syncScores({ force = false } = {}) {
           home_rank: fresh.homeRank,
           away_rank: fresh.awayRank,
           winner: fresh.winner,
+          // playoff games can go on the board before a team is known (tbd)
+          home_name: fresh.homeName,
+          home_abbr: fresh.homeAbbr,
+          home_logo: fresh.homeLogo,
+          away_name: fresh.awayName,
+          away_abbr: fresh.awayAbbr,
+          away_logo: fresh.awayLogo,
         })
         .eq("id", g.id);
       if (error) throw error;
@@ -85,13 +93,6 @@ export async function syncScores({ force = false } = {}) {
   const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
   const why = failed ? errorText(failed.reason) : undefined;
   return { updated: results.filter((r) => r.status === "fulfilled").length, of: stale.length, filled, ...(why ? { error: why } : {}) };
-}
-
-function errorText(e: unknown): string {
-  if (!(e instanceof Error)) return String(e);
-  const cause = (e as { cause?: unknown }).cause;
-  const c = cause instanceof Error ? `${(cause as { code?: string }).code ?? ""} ${cause.message}`.trim() : "";
-  return [e.message, c].filter(Boolean).join(": ").slice(0, 300);
 }
 
 function flipSides(g: EspnGame): EspnGame {

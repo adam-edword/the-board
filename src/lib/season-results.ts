@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { getMembers, getSeasonData } from "@/lib/data";
-import { seasonStats, type PlayerStats } from "@/lib/stats";
+import { regularSeasonStats, seasonStats, type PlayerStats } from "@/lib/stats";
 import { pickIsRight, pointsFor } from "@/lib/format";
 import type { Game, Profile } from "@/lib/types";
 
@@ -30,29 +30,6 @@ export type SeasonResults = {
   awards: Award[];
   you: YourSeason | null;
 };
-
-// each sport's regular season ends on its own: bowls, playoff games and the
-// super bowl are postseason, everything else (conference championships
-// included, espn files them that way) counts toward the regular season title
-const isPostseason = (g: Game) => /playoff|bowl/i.test(g.note ?? "");
-
-/** standings counting only regular season games (the regular season title race) */
-export function regularSeasonStats({ weeks, games, picks, adjustments }: Awaited<ReturnType<typeof getSeasonData>>, members: Profile[]) {
-  const regularGames = games.filter((g) => !isPostseason(g));
-  const regularGameIds = new Set(regularGames.map((g) => g.id));
-  const regularIds = new Set(regularGames.map((g) => g.week_id));
-  return seasonStats(
-    weeks.filter((w) => regularIds.has(w.id)),
-    regularGames,
-    picks.filter((p) => regularGameIds.has(p.game_id)),
-    // flat week scores (late-join backfills) go with any week that had regular season games
-    adjustments.filter((a) => regularIds.has(a.week_id) && !a.champion),
-    members,
-  );
-}
-
-/** any bowl or playoff game on the board yet */
-export const hasPostseason = (games: Game[]) => games.some(isPostseason);
 
 export async function getSeasonResults(season: number, meId: string, newestSeason: number): Promise<SeasonResults | null> {
   const [data, members] = await Promise.all([getSeasonData(season), getMembers()]);

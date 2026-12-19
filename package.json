@@ -1,6 +1,6 @@
 {
   "name": "the-board",
-  "version": "0.37.8",
+  "version": "0.37.9",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,7 +9,8 @@
     "lint": "eslint",
     "db:start": "npx -y supabase@2 start && node scripts/db-env.mjs",
     "db:stop": "npx -y supabase@2 stop",
-    "db:reset": "npx -y supabase@2 db reset"
+    "db:reset": "npx -y supabase@2 db reset",
+    "test": "tsx --test 'src/**/*.test.ts'"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.129.0",
@@ -37,6 +38,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.6",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

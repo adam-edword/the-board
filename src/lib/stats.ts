@@ -178,3 +178,29 @@ export function seasonStats(
   }
   return out;
 }
+
+// each sport's regular season ends on its own: bowls, playoff games and the
+// super bowl are postseason, everything else (conference championships
+// included, espn files them that way) counts toward the regular season title
+export const isPostseason = (g: Game) => /playoff|bowl/i.test(g.note ?? "");
+
+/** standings counting only regular season games (the regular season title race) */
+export function regularSeasonStats(
+  { weeks, games, picks, adjustments }: { weeks: Week[]; games: Game[]; picks: Pick[]; adjustments: Adjustment[] },
+  members: Profile[],
+) {
+  const regularGames = games.filter((g) => !isPostseason(g));
+  const regularGameIds = new Set(regularGames.map((g) => g.id));
+  const regularIds = new Set(regularGames.map((g) => g.week_id));
+  return seasonStats(
+    weeks.filter((w) => regularIds.has(w.id)),
+    regularGames,
+    picks.filter((p) => regularGameIds.has(p.game_id)),
+    // flat week scores (late-join backfills) go with any week that had regular season games
+    adjustments.filter((a) => regularIds.has(a.week_id) && !a.champion),
+    members,
+  );
+}
+
+/** any bowl or playoff game on the board yet */
+export const hasPostseason = (games: Game[]) => games.some(isPostseason);

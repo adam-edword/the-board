@@ -5,13 +5,13 @@ import { cn } from "@/lib/utils";
 import { CoinIcon } from "@/components/coin-icon";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrophyViewer } from "@/components/trophy-viewer";
-import { getSeasonResults, hasPostseason, regularSeasonStats } from "@/lib/season-results";
+import { getSeasonResults } from "@/lib/season-results";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getMe, getMembers, getSeasonData, getSeasons } from "@/lib/data";
 import { markerStyle } from "@/lib/markers";
 import { firstName } from "@/lib/format";
-import { seasonStats } from "@/lib/stats";
+import { hasPostseason, regularSeasonStats, seasonStats } from "@/lib/stats";
 import { WeekBreakdown, type BreakdownWeek } from "./week-breakdown";
 
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}` : "–");

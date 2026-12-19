@@ -38,8 +38,8 @@ async function post(content: string) {
 export function errorText(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
   const cause = (e as { cause?: unknown }).cause;
-  const c = cause instanceof Error ? cause.message : "";
-  return [e.message, c].filter(Boolean).join(": ").slice(0, 200);
+  const c = cause instanceof Error ? `${(cause as { code?: string }).code ?? ""} ${cause.message}`.trim() : "";
+  return [e.message, c].filter(Boolean).join(": ").slice(0, 300);
 }
 
 type JobResult = Record<string, unknown> | null | undefined;

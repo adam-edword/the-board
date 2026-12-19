@@ -2,8 +2,9 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { createAdminClient } from "@/lib/supabase/server";
 import { espnWeekNear, fetchSchedule, toGameRow, type EspnGame, type League } from "@/lib/espn";
-import { discordUrl, getSecrets, getSettings, type BoardSettings } from "@/lib/settings";
+import { discordUrl, getSecrets, getSettings } from "@/lib/settings";
 import { READ_ALOUD } from "@/lib/ai-player";
+import { boardShape, type Shape } from "@/lib/board-shape";
 
 // the commissioner: every tuesday morning an agent picks the weekend's games
 // and posts them. nobody (the admin included) gets a say, same as the old
@@ -12,29 +13,6 @@ import { READ_ALOUD } from "@/lib/ai-player";
 
 const MODEL = "claude-opus-5-5";
 const TZ = "America/Chicago";
-// how many games from each league, from admin > settings. each league gets its
-// target (or what espn has, if fewer). with fill_short on, the game count comes
-// first and a short league's spots go to the others (army-navy week, january);
-// off, the targets are maximums and the board comes out smaller.
-type Shape = { cfb: number; nfl: number };
-
-export function boardShape(avail: Shape, s: Pick<BoardSettings, "games_per_week" | "leagues" | "fill_short">): Shape {
-  const keys = [["cfb", "ncaaf"], ["nfl", "nfl"]] as const;
-  const shape: Shape = { cfb: 0, nfl: 0 };
-  for (const [k, l] of keys) shape[k] = s.leagues[l].on ? Math.min(s.leagues[l].target, avail[k]) : 0;
-  // biggest leagues first, for trimming and filling
-  const order = [...keys].sort((a, b) => s.leagues[b[1]].target - s.leagues[a[1]].target);
-  const total = () => shape.cfb + shape.nfl;
-  // targets add up to more than the game count: trim the smaller leagues first
-  for (const [k] of [...order].reverse()) while (total() > s.games_per_week && shape[k] > 0) shape[k]--;
-  if (s.fill_short) {
-    for (const [k, l] of order) {
-      if (!s.leagues[l].on) continue;
-      shape[k] += Math.min(s.games_per_week - total(), avail[k] - shape[k]);
-    }
-  }
-  return shape;
-}
 const RETRY_MS = 20 * 60_000;
 
 type Candidate = EspnGame & { id: string };
@@ -126,7 +104,8 @@ export async function runSlatePicker() {
 
   // a new week, named one past the season's last "week N"
   const { data: weeks } = await db.from("weeks").select("label, season");
-  const season = weeks?.length ? Math.max(...weeks.map((w) => w.season)) : now.getFullYear();
+  // football seasons start in the fall: january's games belong to last year's
+  const season = saturday.getUTCMonth() >= 6 ? saturday.getUTCFullYear() : saturday.getUTCFullYear() - 1;
   const nums = (weeks ?? [])
     .filter((w) => w.season === season)
     .map((w) => Number(/(\d+)\s*$/.exec(w.label)?.[1]))
