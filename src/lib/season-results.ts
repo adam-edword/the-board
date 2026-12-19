@@ -31,9 +31,10 @@ export type SeasonResults = {
   you: YourSeason | null;
 };
 
-// the first board week with a playoff game starts the postseason (conference
-// championships are still regular season, espn files them that way)
-const isPlayoffGame = (g: Game) => /playoff|super bowl/i.test(g.note ?? "");
+// each sport's regular season ends on its own: bowls, playoff games and the
+// super bowl are postseason, everything else (conference championships
+// included, espn files them that way) counts toward the regular season title
+const isPostseason = (g: Game) => /playoff|bowl/i.test(g.note ?? "");
 
 export async function getSeasonResults(season: number, meId: string, newestSeason: number): Promise<SeasonResults | null> {
   const [data, members] = await Promise.all([getSeasonData(season), getMembers()]);
@@ -43,15 +44,15 @@ export async function getSeasonResults(season: number, meId: string, newestSeaso
   const byId = new Map(members.map((m) => [m.id, m]));
 
   const all = seasonStats(weeks, games, picks, adjustments, members);
-  const playoffStart = weeks.findIndex((w) => games.some((g) => g.week_id === w.id && isPlayoffGame(g)));
-  const regularWeeks = playoffStart >= 0 ? weeks.slice(0, playoffStart) : weeks;
-  const regularIds = new Set(regularWeeks.map((w) => w.id));
-  const regularGames = games.filter((g) => regularIds.has(g.week_id));
+  const regularGames = games.filter((g) => !isPostseason(g));
   const regularGameIds = new Set(regularGames.map((g) => g.id));
+  const regularIds = new Set(regularGames.map((g) => g.week_id));
+  const regularWeeks = weeks.filter((w) => regularIds.has(w.id));
   const regular = seasonStats(
     regularWeeks,
     regularGames,
     picks.filter((p) => regularGameIds.has(p.game_id)),
+    // flat week scores (late-join backfills) go with any week that had regular season games
     adjustments.filter((a) => regularIds.has(a.week_id) && !a.champion),
     members,
   );

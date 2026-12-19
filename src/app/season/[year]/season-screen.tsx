@@ -106,7 +106,7 @@ export function SeasonScreen({ results, season, previewing }: { results: SeasonR
           stone="rubies"
           who={results.grand}
           names={names}
-          line="most points over the whole season, playoffs and champion picks included."
+          line="most points over the whole season, bowls, playoffs and champion picks included."
         />
         <TitleCard
           title="regular season champion"
@@ -115,7 +115,7 @@ export function SeasonScreen({ results, season, previewing }: { results: SeasonR
           stone="emeralds"
           who={results.regular}
           names={names}
-          line="most points before the playoffs started."
+          line="most points in regular season games, bowls and playoffs left out."
         />
       </div>
 

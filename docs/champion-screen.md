@@ -22,8 +22,8 @@
 ## to build
 1. trophy viewer client component (load model-viewer in an effect; JSX type declaration for `<model-viewer>`)
 2. season results:
-   - regular season champion: most points in weeks before the first playoff game
-   - grand champion: whole season, playoffs and champion picks included
+   - regular season champion: most points in regular season games (each sport's own regular season; bowls and playoff games left out)
+   - grand champion: whole season, bowls, playoffs and champion picks included
    - podium top 3, your season, awards
 3. `/season/[year]` champion screen, shadcn style:
    - podium hero with profile pics
